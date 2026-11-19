@@ -154,6 +154,37 @@ _p() {
   [[ "$output" != *"node_modules"* ]]
 }
 
+@test "exact category project jumps bypass recursive discovery" {
+  _make_project "tools/dev/formseed-game-assets"
+  _p() {
+    if [[ "$SHELL_VARIANT" == "zsh" ]]; then
+      zsh -f -c 'compdef() { :; }; source "$1"; _p_find_all_dirs() { echo "recursive scan called" >&2; return 1; }; p formseed-game-assets' -- "$SOURCE_FILE"
+    else
+      "${BASH_4_BIN:-/opt/homebrew/bin/bash}" -c 'source "$1"; _p_find_all_dirs() { echo "recursive scan called" >&2; return 1; }; p formseed-game-assets' -- "$SOURCE_FILE"
+    fi
+  }
+  run _p
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"→ $P_BASE/tools/dev/formseed-game-assets"* ]]
+  [[ "$output" != *"recursive scan called"* ]]
+}
+
+@test "project discovery prunes FormSeed runtime artifacts but keeps nested repositories" {
+  _make_project "tools/dev/formseed"
+  _make_project "tools/dev/formseed-game-assets"
+  _make_project "tools/dev/formseed/nested-tool"
+  _make_project "tools/dev/formseed/projects/.formseed3d/review-artifacts/preview"
+  run _p _p_find_all_dirs
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"formseed-game-assets"* ]]
+  [[ "$output" == *"formseed/nested-tool"* ]]
+  [[ "$output" != *".formseed3d"* ]]
+
+  run _p p formseed-game-assets
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"→ $P_BASE/tools/dev/formseed-game-assets"* ]]
+}
+
 @test "_p_find_all_dirs includes hidden top-level directories" {
   mkdir -p "$P_BASE/.archive/old-tool/.git"
   run _p _p_find_all_dirs

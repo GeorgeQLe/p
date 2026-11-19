@@ -48,3 +48,16 @@ parser rejects the pre-existing Zsh `&!` operator, so Zsh validation uses the
 native parser and suite. Live `p chromux` and `p gblockparty` resolved uniquely
 to the retained T9 submodule and Redux parent. Completion caches rebuilt;
 `rp --prune` removed seven stale history entries.
+
+## FormSeed project jump freeze — 2026-11-11
+
+- [x] Trace stalled discovery: find traverses generated `.formseed3d/review-artifacts`.
+- [x] Prune FormSeed runtime metadata in Bash and Zsh without pruning nested repositories.
+- [x] Add an exact-name lookup for root, flat-category, and lifecycle-category layouts before recursive discovery.
+- [x] Run regression suites and verify the real `p formseed-game-assets` jump.
+
+Results: 160 tests in each shell suite passed (Zsh includes Bash-only skips),
+Bash ShellCheck and native syntax checks passed. Actual jump: 0.02–0.38 seconds;
+a fresh interactive login including startup: 2.75 seconds. Existing terminals
+must re-source p.zsh to replace their already-loaded function. Full recursive
+search for partial/ambiguous names can still be slow on large research trees.

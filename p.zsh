@@ -28,7 +28,7 @@ _p_find_git_dirs() {
   local root="$1"
   local maxdepth="$2"
   find "$root" -maxdepth "$maxdepth" \
-    \( -type d -name node_modules -prune \) -o \
+    \( \( -name node_modules -o -name .formseed3d \) -type d -prune \) -o \
     \( -name .git \( -type d -o -type f \) -print -prune \) \
     2>/dev/null \
   | sed 's|/\.git$||'
@@ -480,6 +480,30 @@ p() {
   fi
 
   local base="${P_BASE:-$HOME/projects}"
+
+  # Resolve exact names in standard category layouts before the recursive scan.
+  # Generated assets inside other projects must not delay a known project jump.
+  if [[ -n "$query" && "$query" != */* && -d "$base" ]]; then
+    local category candidate
+    local exact_matches=()
+    if [[ -d "$base/$query/.git" || -f "$base/$query/.git" ]]; then
+      exact_matches+=("$base/$query")
+    fi
+    for category in "$base"/*(N/); do
+      [[ -d "$category" ]] || continue
+      for candidate in "$category/$query" "$category/dev/$query"; do
+        if [[ -d "$candidate/.git" || -f "$candidate/.git" ]]; then
+          exact_matches+=("$candidate")
+        fi
+      done
+    done
+    if (( ${#exact_matches[@]} == 1 )); then
+      cd "${exact_matches[1]}" || return 1
+      echo "→ $(pwd)"
+      _p_record_visit "$(pwd)"
+      return 0
+    fi
+  fi
 
   local all_dirs
   all_dirs=$(_p_find_all_dirs) || return 1

@@ -279,3 +279,8 @@ Discovery includes Git directories and Git files (submodules and linked worktree
 through six directory levels beneath the projects root. Both `p` and `sp` include
 nested client repositories in search and completion. `p` also accepts names with
 hyphens or underscores omitted: `p gblockparty` matches `gblock-party-redux`.
+
+Exact project names in the standard `<category>/<name>` and
+`<category>/dev/<name>` layouts (or directly under `P_BASE`) resolve before a
+recursive search when unique. Partial names and ambiguous exact names use the
+full search. Discovery excludes generated `.formseed3d` runtime directories.

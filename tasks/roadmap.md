@@ -173,3 +173,11 @@ parser rejects the pre-existing Zsh `&!` operator, so Zsh validation uses the
 native parser and suite. Live `p chromux` and `p gblockparty` resolved uniquely
 to the retained T9 submodule and Redux parent. Completion caches rebuilt;
 `rp --prune` removed seven stale history entries.
+
+## FormSeed project jump freeze — 2026-11-11
+
+Exclude generated `.formseed3d` runtime trees from project discovery, matching the
+existing node_modules exclusion. Verify both shell variants, nested repositories,
+and the real formseed-game-assets route.
+
+Exact standard-layout project names now resolve before recursive discovery.
