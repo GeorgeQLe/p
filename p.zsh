@@ -220,13 +220,17 @@ _p_load_index() {
 
   local index_file="${XDG_CACHE_HOME:-$HOME/.cache}/p/p_index"
   local base="${P_BASE:-$HOME/projects}"
-  local line first=1
+  local line project_dir first=1
   [[ -f "$index_file" ]] || return 1
   while IFS= read -r line; do
     if (( first )); then
       [[ "$line" == "B $base" ]] || return 1
       first=0
-    elif [[ -e "${line#* }/.git" ]]; then
+    elif [[ "$line" == [SP]" "* ]]; then
+      # Older indexes may contain a project created under a different P_BASE.
+      project_dir="${line#* }"
+      [[ "$project_dir" == "$base" || "$project_dir" == "${base%/}/"* ]] || continue
+      [[ -e "$project_dir/.git" ]] || continue
       _p_indexed+="$line"$'\n'
     fi
   done < "$index_file"
@@ -1351,7 +1355,10 @@ EOF
   local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/p"
   rm -f "$cache_dir/p_completion" "$cache_dir/sp_completion"
   # Keep the path index usable: add the new project instead of discarding it.
-  if [[ -f "$cache_dir/p_index" && -e "$target/.git" ]]; then
+  local index_header
+  if [[ -f "$cache_dir/p_index" && -e "$target/.git" ]] &&
+      IFS= read -r index_header < "$cache_dir/p_index" &&
+      [[ "$index_header" == "B $base" ]]; then
     printf 'S %s\n' "$target" >> "$cache_dir/p_index"
   fi
 }
