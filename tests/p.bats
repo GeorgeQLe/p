@@ -770,6 +770,39 @@ CONF
   grep -Fx "beta" "$cache_dir/sp_completion"
 }
 
+@test "np, p and sp keep a shared path index scoped to its scanned root" {
+  export XDG_CACHE_HOME="$HOME/.cache"
+  local first="$P_BASE" index="$XDG_CACHE_HOME/p/p_index"
+  _make_project "tools/alpha"
+  run _p p --warm-cache
+  [ "$status" -eq 0 ]
+
+  P_BASE="$first-other"
+  mkdir -p "$P_BASE"
+  run _p np foreign-project --category libs
+  [ "$status" -eq 0 ]
+  local foreign="$P_BASE/libs/foreign-project"
+  [ -d "$foreign/.git" ]
+  run grep -Fx "S $foreign" "$index"
+  [ "$status" -eq 1 ]
+
+  # A stale entry from an older version is ignored, even with a common prefix.
+  printf 'S %s\n' "$foreign" >> "$index"
+  P_BASE="$first"
+  run _p p foreign </dev/null
+  [ "$status" -ne 0 ]
+  run _p sp foreign <<< "n"
+  [ "$status" -ne 0 ]
+  # Recreating a project after removal should reuse its stale index entry.
+  printf 'S %s\n' "$first/libs/local-project" >> "$index"
+  run _p np local-project --category libs
+  [ "$status" -eq 0 ]
+  [ "$(grep -Fxc "S $first/libs/local-project" "$index")" -eq 1 ]
+  run _p p local-proj </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$first/libs/local-project"* ]]
+}
+
 @test "pconfig rebuild-cache rebuilds completion caches" {
   _make_project "tools/alpha"
 
