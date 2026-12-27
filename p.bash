@@ -1347,7 +1347,8 @@ EOF
   local index_header
   if [[ -f "$cache_dir/p_index" && -e "$target/.git" ]] &&
       IFS= read -r index_header < "$cache_dir/p_index" &&
-      [[ "$index_header" == "B $base" ]]; then
+      [[ "$index_header" == "B $base" ]] &&
+      ! grep -Fxq -e "S $target" -e "P $target" "$cache_dir/p_index"; then
     printf 'S %s\n' "$target" >> "$cache_dir/p_index"
   fi
 }

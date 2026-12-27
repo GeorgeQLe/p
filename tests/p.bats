@@ -793,10 +793,12 @@ CONF
   [ "$status" -ne 0 ]
   run _p sp foreign <<< "n"
   [ "$status" -ne 0 ]
+  # Recreating a project after removal should reuse its stale index entry.
+  printf 'S %s\n' "$first/libs/local-project" >> "$index"
   run _p np local-project --category libs
   [ "$status" -eq 0 ]
-  grep -Fx "S $first/libs/local-project" "$index"
-  run _p p local-proj
+  [ "$(grep -Fxc "S $first/libs/local-project" "$index")" -eq 1 ]
+  run _p p local-proj </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"$first/libs/local-project"* ]]
 }
