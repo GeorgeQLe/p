@@ -126,7 +126,7 @@ _p_rebuild_completion_caches() {
   cache_dir="$(_p_cache_dir)"
   [[ -d "$cache_dir" ]] || mkdir -p "$cache_dir" || return 1
 
-  local all_dirs classified p_tmp sp_tmp status_code
+  local all_dirs classified p_tmp sp_tmp idx_tmp status_code
   all_dirs=$(_p_find_all_dirs) || return 1
   classified=$(_p_classify_dirs "$all_dirs")
 
@@ -135,6 +135,16 @@ _p_rebuild_completion_caches() {
     rm -f "$p_tmp"
     return 1
   }
+
+  # Path index for p/sp queries. The first line names the scanned root so an
+  # index built for another P_BASE is never used.
+  idx_tmp="$(mktemp "$cache_dir/p_index.XXXXXX")" || {
+    rm -f "$p_tmp" "$sp_tmp"
+    return 1
+  }
+  printf 'B %s\n%s\n' "${P_BASE:-$HOME/projects}" "$classified" > "$idx_tmp" &&
+    mv "$idx_tmp" "$cache_dir/p_index"
+  rm -f "$idx_tmp"
 
   {
     echo "$classified" | grep '^S ' | sed 's|^S .*/||' | sort
@@ -191,6 +201,32 @@ _p_ensure_completion_cache() {
       fi
     fi
   elif _p_cache_file_stale "$cache_file"; then
+    _p_refresh_completion_caches_async
+  fi
+}
+
+# Load the path index into _p_indexed ("S path" / "P path" per line) without
+# scanning. Entries whose .git is gone are dropped. Fails if there is no index
+# for the current P_BASE; a stale index is served while a refresh runs.
+_p_load_index() {
+  _p_indexed=""
+  [[ -z "${_P_SKIP_INDEX:-}" ]] || return 1
+
+  local index_file="${XDG_CACHE_HOME:-$HOME/.cache}/p/p_index"
+  local base="${P_BASE:-$HOME/projects}"
+  local line first=1
+  [[ -f "$index_file" ]] || return 1
+  while IFS= read -r line; do
+    if (( first )); then
+      [[ "$line" == "B $base" ]] || return 1
+      first=0
+    elif [[ -e "${line#* }/.git" ]]; then
+      _p_indexed+="$line"$'\n'
+    fi
+  done < "$index_file"
+  [[ -n "$_p_indexed" ]] || return 1
+
+  if _p_cache_file_stale "$index_file"; then
     _p_refresh_completion_caches_async
   fi
 }
@@ -499,11 +535,14 @@ p() {
     fi
   fi
 
-  local all_dirs
-  all_dirs=$(_p_find_all_dirs) || return 1
-
-  local classified
-  classified=$(_p_classify_dirs "$all_dirs")
+  local all_dirs classified from_index=0
+  if _p_load_index; then
+    classified="$_p_indexed"
+    from_index=1
+  else
+    all_dirs=$(_p_find_all_dirs) || return 1
+    classified=$(_p_classify_dirs "$all_dirs")
+  fi
 
   # Parse into standalone and subpkg arrays
   local standalone=() subpkg=()
@@ -561,6 +600,12 @@ p() {
   fi
 
   local count=${#matches[@]}
+
+  # The index may predate a project: confirm a miss with a full scan.
+  if (( count == 0 && from_index )); then
+    _P_SKIP_INDEX=1 p -- "$query"
+    return $?
+  fi
 
   if [[ "$count" -eq 0 ]]; then
     if [[ -n "$query" ]]; then
@@ -659,6 +704,9 @@ EOF
 
   local q="${query,,}"
 
+  local from_index=0
+  _p_load_index && from_index=1
+
   # Collect top-level category dirs
   local top_dirs=()
   while IFS= read -r d; do
@@ -671,7 +719,16 @@ EOF
     [[ -z "$dir" ]] && continue
     local name="${dir##*/}"
     [[ "${name,,}" == *"$q"* ]] && matches+=("$dir")
-  done < <(_p_find_git_dirs_parallel 6 "${top_dirs[@]}")
+  done < <(
+    if (( from_index )); then
+      while IFS= read -r d; do
+        d="${d#* }"
+        [[ "$d" == "$base" ]] || printf '%s\n' "$d"
+      done <<< "$_p_indexed"
+    else
+      _p_find_git_dirs_parallel 6 "${top_dirs[@]}"
+    fi
+  )
 
   # Deduplicate via sort -u
   local unique=()
@@ -681,6 +738,10 @@ EOF
   matches=("${unique[@]}")
 
   local count=${#matches[@]}
+  if (( from_index )) && [[ "$count" -eq 0 || -z "${matches[*]}" ]]; then
+    _P_SKIP_INDEX=1 sp -- "$query"
+    return $?
+  fi
 
   if [[ "$count" -eq 0 ]]; then
     echo "No projects matching '$query' found." >&2
@@ -1278,6 +1339,10 @@ EOF
   # Invalidate completion cache so new project is immediately tab-completable
   local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/p"
   rm -f "$cache_dir/p_completion" "$cache_dir/sp_completion"
+  # Keep the path index usable: add the new project instead of discarding it.
+  if [[ -f "$cache_dir/p_index" && -e "$target/.git" ]]; then
+    printf 'S %s\n' "$target" >> "$cache_dir/p_index"
+  fi
 }
 
 # pconfig - interactive config management for p
